@@ -1,7 +1,7 @@
 // Tag chips -> Danbooru query strings (anonymous limit: 2 tags; rating: is free).
 const W = {angle: 3, posture: 2.5, arms: 2, pose: 2, frame: 1};
 
-export function buildQueries(tags, {ai = 'include', show18 = true, weight = () => 1} = {}) {
+export function buildQueries(tags, {ai = 'include', show18 = true, pixiv = false, weight = () => 1} = {}) {
   const tw = x => (W[x.kind] || 0) * weight(x.danbooru);
   const t = [...tags].sort((a, b) => tw(b) - tw(a)).map(x => x.danbooru);
   let qs;
@@ -15,5 +15,6 @@ export function buildQueries(tags, {ai = 'include', show18 = true, weight = () =
     const order = x => tags.findIndex(y => y.danbooru === x);
     qs = [...pairs.map(p => p.sort((a, b) => order(a) - order(b)).join(' ')), ...t];
   }
-  return show18 ? qs : qs.map(q => q + ' rating:g,s');
+  // rating: and pixiv: are metatags that don't count toward the 2-tag limit
+  return qs.map(q => q + (show18 ? '' : ' rating:g,s') + (pixiv ? ' pixiv:any' : ''));
 }

@@ -6,6 +6,7 @@ import {searchDanbooru, SourceError} from './sources/danbooru.js';
 import {rankPosts, applyCategories} from './results.js';
 import {emptyStore, recordFeedback, tagWeight} from './learn.js';
 import {scorePosts} from './poserank.js';
+import {pixivSearchUrl, pixivKeywords} from './pixiv.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -13,7 +14,7 @@ const COL = ['#FF9A76', '#7FB2FF', '#9BE0A6', '#F2DDA2', '#E2B9F2', '#A9DDE0'];
 const BONES = [['ls', 'rs'], ['lh', 'rh'], ['ls', 'lh'], ['rs', 'rh'], ['ls', 'le'], ['le', 'lw'], ['rs', 're'], ['re', 'rw'], ['lh', 'lk'], ['lk', 'la'], ['rh', 'rk'], ['rk', 'ra']];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-const S = {img: null, people: [], sel: 0, tags: [], show18: true, ai: 'include', run: 0, posts: [], cur: null, busyRun: 0, err: null, done: false};
+const S = {img: null, people: [], sel: 0, tags: [], show18: true, ai: 'include', pixiv: false, run: 0, posts: [], cur: null, busyRun: 0, err: null, done: false};
 
 // ---------- learning store (this browser only)
 let L = emptyStore();
@@ -57,6 +58,8 @@ function selectPerson(i) {
 }
 
 function renderChips() {
+  const kw = pixivKeywords(active()); const px = $('pxs');
+  px.hidden = !kw.length; px.href = pixivSearchUrl(active()); px.title = kw.join(' ');
   $('chips').innerHTML = S.tags.map((t, i) =>
     `<button class="chip" data-t="${i}" aria-pressed="${t.on}">${esc(t.th)} <span class="mut">(${esc(t.danbooru)})</span></button>`).join('');
 }
@@ -67,7 +70,7 @@ function active() { return S.tags.filter(t => t.on); }
 async function search() {
   const id = ++S.run;
   S.posts = []; S.done = false; S.err = null;
-  const qs = buildQueries(active(), {ai: S.ai, show18: S.show18, weight});
+  const qs = buildQueries(active(), {ai: S.ai, show18: S.show18, pixiv: S.pixiv, weight});
   S.cur = {qs, i: 0, page: 1, full: new Set()};
   renderGrid();
   if (!qs.length) { status('เปิดแท็กอย่างน้อย 1 อัน เพื่อค้นหา'); return; }
@@ -105,7 +108,7 @@ async function loadMore(id, want = 40) {
   }
 }
 
-function shown() { return applyCategories(rankPosts(S.posts, active().map(t => t.danbooru), {weight, verdict: L.verdict}), {show18: S.show18, ai: S.ai}); }
+function shown() { return applyCategories(rankPosts(S.posts, active().map(t => t.danbooru), {weight, verdict: L.verdict}), {show18: S.show18, ai: S.ai, pixivOnly: S.pixiv}); }
 
 // ---------- read the pose in each result and re-sort by similarity (background)
 let scoring = 0;
@@ -127,7 +130,7 @@ function renderGrid() {
   $('grid').innerHTML = list.map(p => {
     const badge = p.blur ? '<span class="badge x">18+</span>' : p.isAI ? '<span class="badge">AI</span>' : '';
     const meta = `<span class="meta"><span>${esc(p.artist)}</span>${p.isAI && p.blur ? '<span>AI</span>' : ''}</span>`;
-    const sim = p.poseRead ? `<span>ท่าเหมือน ${p.poseScore}%</span>` : '';
+    const sim = p.poseRead ? `<span title="ท่าเหมือนรูปของคุณ">ท่า ${p.poseScore}%</span>` : '';
     if (p.blur) return `<a class="tile" href="${esc(p.postUrl)}" target="_blank" rel="noopener" aria-label="ภาพ 18+ เปิดที่เว็บต้นทาง"><span class="pic blur"><img src="${esc(p.thumb)}" alt="" loading="lazy">${badge}<span class="note">แตะเพื่อดูที่เว็บต้นทาง</span></span>${meta}</a>`;
     const v = L.verdict[p.id];
     return `<div class="tile" data-id="${esc(p.id)}"><button class="open" aria-label="ขยายภาพโดย ${esc(p.artist)}"><span class="pic"><img src="${esc(p.thumb)}" alt="" loading="lazy">${badge}</span></button>` +
@@ -154,7 +157,7 @@ const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting) &
 function openView(p) {
   $('vimg').src = p.large; $('vimg').alt = 'ภาพโดย ' + p.artist;
   $('vmeta').textContent = p.artist + (p.isAI ? ' · ภาพ AI' : '');
-  $('vlink').href = p.postUrl; $('view').classList.add('on'); $('vclose').focus();
+  $('vlink').href = p.postUrl; $('vpix').hidden = !p.pixivUrl; if (p.pixivUrl) $('vpix').href = p.pixivUrl; $('view').classList.add('on'); $('vclose').focus();
 }
 function closeView() { $('view').classList.remove('on'); $('vimg').removeAttribute('src'); }
 
@@ -201,6 +204,7 @@ addEventListener('drop', e => { e.preventDefault(); document.body.classList.remo
 $('people').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b && +b.dataset.p !== S.sel) selectPerson(+b.dataset.p); });
 $('chips').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; const t = S.tags[+b.dataset.t]; t.on = !t.on; renderChips(); search(); });
 $('n18').addEventListener('click', () => { S.show18 = !S.show18; $('n18').setAttribute('aria-pressed', S.show18); if (S.tags.length) search(); });
+$('pxo').addEventListener('click', () => { S.pixiv = !S.pixiv; $('pxo').setAttribute('aria-pressed', S.pixiv); if (S.tags.length) search(); });
 $('ai').addEventListener('click', e => {
   const b = e.target.closest('[data-v]'); if (!b || b.dataset.v === S.ai) return;
   S.ai = b.dataset.v; for (const x of $('ai').children) x.setAttribute('aria-pressed', x === b);

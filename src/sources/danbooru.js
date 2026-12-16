@@ -15,6 +15,7 @@ export function normalize(p) {
     small: p.preview_file_url,
     large: v('720x720') || p.large_file_url || p.preview_file_url,
     postUrl: 'https://danbooru.donmai.us/posts/' + p.id,
+    pixivUrl: p.pixiv_id ? 'https://www.pixiv.net/artworks/' + p.pixiv_id : null,
     artist: p.tag_string_artist || 'ไม่ทราบชื่อ', rating: p.rating,
     isAI: tags.includes('ai-generated'), tags, md5: p.md5 || String(p.id),
   };

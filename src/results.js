@@ -17,8 +17,8 @@ export function rankPosts(posts, active, {weight = () => 1, verdict = {}} = {}) 
   return out.sort((a, b) => b.s - a.s || a.i - b.i).map(x => x.p);
 }
 
-export function applyCategories(posts, {show18 = true, ai = 'include'} = {}) {
+export function applyCategories(posts, {show18 = true, ai = 'include', pixivOnly = false} = {}) {
   return posts
     .map(p => ({...p, blur: p.rating === 'q' || p.rating === 'e'}))
-    .filter(p => (show18 || !p.blur) && (ai === 'include' || (ai === 'only' ? p.isAI : !p.isAI)));
+    .filter(p => (show18 || !p.blur) && (!pixivOnly || p.pixivUrl) && (ai === 'include' || (ai === 'only' ? p.isAI : !p.isAI)));
 }
