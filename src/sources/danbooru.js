@@ -12,6 +12,7 @@ export function normalize(p) {
   const v = t => ((p.media_asset && p.media_asset.variants) || []).find(x => x.type === t)?.url;
   return {
     id: 'danbooru:' + p.id, source: 'danbooru', thumb: v('360x360') || p.preview_file_url,
+    small: p.preview_file_url,
     large: v('720x720') || p.large_file_url || p.preview_file_url,
     postUrl: 'https://danbooru.donmai.us/posts/' + p.id,
     artist: p.tag_string_artist || 'ไม่ทราบชื่อ', rating: p.rating,

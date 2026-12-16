@@ -17,9 +17,10 @@ h1{margin:0;font-size:24px}
 small,.mut{color:var(--mut);font-size:13px}
 button,a.btn{font:inherit;color:inherit;cursor:pointer}
 button:focus-visible,a:focus-visible,label:focus-within{outline:2px solid var(--ac);outline-offset:2px}
-.bar{display:flex;align-items:center;gap:12px;padding:8px 14px 8px 8px;border-radius:30px;background:var(--sf);border:1px solid var(--ln);min-height:60px;cursor:pointer}
+.bar{display:flex;align-items:center;gap:12px;padding:8px 18px;border-radius:30px;background:var(--sf);border:1px solid var(--ln);min-height:60px;cursor:pointer}
 .bar input{position:absolute;opacity:0;width:1px;height:1px}
 .bar .th{width:44px;height:44px;border-radius:22px;background:#3A3D4A;overflow:hidden;flex:none;display:grid;place-items:center}
+.bar .th[hidden]{display:none}
 .bar .th img{width:100%;height:100%;object-fit:cover}
 .bar .t{flex:1}
 .bar .go{color:var(--ac);font-weight:600;font-size:14px}
@@ -54,6 +55,7 @@ body.drag .bar{border-color:var(--ac)}
 #view.on{display:flex}
 #view img{max-width:100%;max-height:75vh;border-radius:12px}
 #view .row{justify-content:center}
+.pic .fail{position:absolute;inset:0;display:grid;place-items:center;padding:10px;text-align:center;font-size:12px;color:var(--mut)}
 .empty{grid-column:1/-1;text-align:center;color:var(--mut);padding:40px 0}
 </style>
 </head>
@@ -62,7 +64,7 @@ body.drag .bar{border-color:var(--ac)}
   <header><h1>ค้นท่าอ้างอิง</h1><small>ภาพจาก Danbooru</small></header>
   <label class="bar" id="bar">
     <input type="file" id="file" accept="image/*">
-    <span class="th" id="th"><svg width="30" height="40" viewBox="0 0 120 160" aria-hidden="true"><circle cx="60" cy="25" r="12" fill="none" stroke="#F2F2F4" stroke-width="8"/><path d="M60 37 L60 90 M60 50 L38 72 M60 50 L82 70 M60 90 L95 92 L95 140 M60 90 L88 98 L80 145" fill="none" stroke="#F2F2F4" stroke-width="8" stroke-linecap="round"/></svg></span>
+    <span class="th" id="th" hidden></span>
     <span class="t" id="bart">อัพโหลดรูปคน (เดี่ยวหรือหมู่) หรือลากรูปมาวาง</span>
     <span class="go" id="barg">เลือกรูป</span>
   </label>

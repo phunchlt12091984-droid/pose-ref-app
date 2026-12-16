@@ -90,6 +90,7 @@ async function loadMore(id, want = 40) {
     if (id !== S.run) return;
     S.err = e instanceof SourceError && e.status === 429 ? 'Danbooru ขอให้ค้นช้าลง รอสักครู่แล้วกดลองอีกครั้ง' : 'เชื่อมต่อ Danbooru ไม่ได้ ตรวจอินเทอร์เน็ตแล้วกดลองอีกครั้ง';
     status(S.err, true);
+    console.error('Danbooru search failed', e);
   } finally {
     if (S.busyRun === id) { S.busyRun = 0; if (id === S.run) renderMore(); }
   }
@@ -111,7 +112,11 @@ function renderGrid() {
 
 function renderMore() {
   const m = $('more');
-  if (S.err) m.innerHTML = '<button class="btn pri" id="retry">ลองอีกครั้ง</button>';
+  if (S.err) {
+    const q = S.cur && S.cur.qs[0];
+    m.innerHTML = '<div class="row" style="justify-content:center"><button class="btn pri" id="retry">ลองอีกครั้ง</button>' +
+      (q ? `<a class="btn" href="https://danbooru.donmai.us/posts?tags=${encodeURIComponent(q)}" target="_blank" rel="noopener">เปิดผลค้นหาใน Danbooru</a>` : '') + '</div>';
+  }
   else if (S.busyRun === S.run) m.innerHTML = '<span class="mut">กำลังโหลด…</span>';
   else if (S.done || !S.cur) m.innerHTML = S.posts.length ? '<span class="mut">หมดแล้ว</span>' : '';
   else m.innerHTML = '<span class="mut" id="sentinel">เลื่อนลงเพื่อโหลดเพิ่ม</span>';
@@ -138,7 +143,7 @@ async function useFile(file) {
   let img;
   try { img = await loadImg(file); } catch { status('เปิดรูปนี้ไม่ได้ ลองใช้ไฟล์ JPG หรือ PNG', true); return; }
   S.run++; S.img = img; S.people = []; S.tags = []; S.posts = []; S.cur = null;
-  $('th').innerHTML = `<img src="${img.src}" alt="">`; $('barg').textContent = 'เปลี่ยนรูป';
+  $('th').innerHTML = `<img src="${img.src}" alt="">`; $('th').hidden = false; $('barg').textContent = 'เปลี่ยนรูป';
   renderPeople(); renderChips(); renderGrid(); renderMore(); $('photo').hidden = true;
   status('กำลังจับท่าทางในรูป…');
   try {
@@ -151,6 +156,16 @@ async function useFile(file) {
     status(/WebGL|webgl|activeTexture/.test(m) ? 'เบราว์เซอร์นี้ปิด WebGL อยู่ จึงจับท่าไม่ได้ ลองเปิดใน Chrome, Edge หรือ Safari รุ่นใหม่' : 'จับท่าไม่สำเร็จ: ' + m, true);
   }
 }
+
+// ---------- broken thumbnails: try the small preview, then say so
+$('grid').addEventListener('error', e => {
+  const im = e.target; if (im.tagName !== 'IMG') return;
+  const p = S.posts.find(x => x.thumb === im.getAttribute('src'));
+  if (p && p.small && p.small !== p.thumb && !im.dataset.retried) { im.dataset.retried = '1'; im.src = p.small; return; }
+  im.hidden = true;
+  im.insertAdjacentHTML('afterend', '<span class="fail">โหลดภาพไม่ได้ แตะเพื่อดูที่เว็บต้นทาง</span>');
+  const t = im.closest('.tile'); if (t && t.tagName === 'BUTTON') t.dataset.fail = '1';
+}, true);
 
 // ---------- events
 $('file').addEventListener('change', e => { useFile(e.target.files[0]); e.target.value = ''; });
@@ -165,7 +180,7 @@ $('ai').addEventListener('click', e => {
   S.ai = b.dataset.v; for (const x of $('ai').children) x.setAttribute('aria-pressed', x === b);
   if (S.tags.length) search();
 });
-$('grid').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); const p = b && S.posts.find(x => x.id === b.dataset.id); if (p) openView(p); });
+$('grid').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); const p = b && S.posts.find(x => x.id === b.dataset.id); if (!p) return; if (b.dataset.fail) window.open(p.postUrl, '_blank', 'noopener'); else openView(p); });
 $('more').addEventListener('click', e => { if (e.target.id === 'retry') loadMore(S.run); });
 $('vclose').addEventListener('click', closeView);
 $('view').addEventListener('click', e => { if (e.target.id === 'view') closeView(); });
