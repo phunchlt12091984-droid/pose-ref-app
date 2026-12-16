@@ -4,6 +4,8 @@ import {toTags} from './tags.js';
 import {buildQueries} from './query.js';
 import {searchDanbooru, SourceError} from './sources/danbooru.js';
 import {rankPosts, applyCategories} from './results.js';
+import {emptyStore, recordFeedback, tagWeight} from './learn.js';
+import {scorePosts} from './poserank.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -12,6 +14,13 @@ const BONES = [['ls', 'rs'], ['lh', 'rh'], ['ls', 'lh'], ['rs', 'rh'], ['ls', 'l
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const S = {img: null, people: [], sel: 0, tags: [], show18: true, ai: 'include', run: 0, posts: [], cur: null, busyRun: 0, err: null, done: false};
+
+// ---------- learning store (this browser only)
+let L = emptyStore();
+try { const v = JSON.parse(localStorage.getItem('poseRef.learn')); if (v && v.stats) L = {...emptyStore(), ...v}; } catch {}
+function saveL() { try { localStorage.setItem('poseRef.learn', JSON.stringify(L)); } catch {} }
+const postureKey = () => (S.tags.find(t => t.kind === 'posture') || {}).danbooru || 'any';
+const weight = t => tagWeight(L, postureKey(), t);
 
 function status(text, err = false) { const s = $('st'); s.textContent = text; s.className = 'st' + (err ? ' err' : ''); }
 
@@ -58,7 +67,7 @@ function active() { return S.tags.filter(t => t.on); }
 async function search() {
   const id = ++S.run;
   S.posts = []; S.done = false; S.err = null;
-  const qs = buildQueries(active(), {ai: S.ai, show18: S.show18});
+  const qs = buildQueries(active(), {ai: S.ai, show18: S.show18, weight});
   S.cur = {qs, i: 0, page: 1, full: new Set()};
   renderGrid();
   if (!qs.length) { status('เปิดแท็กอย่างน้อย 1 อัน เพื่อค้นหา'); return; }
@@ -82,7 +91,7 @@ async function loadMore(id, want = 40) {
       if (id !== S.run) return;
       if (got.length < 40) c.full.add(q);
       S.posts.push(...got); c.i++;
-      renderGrid();
+      renderGrid(); kickScore(id);
       await sleep(1000);
     }
     if (id === S.run) status(S.posts.length ? `พบ ${shown().length} ภาพ เรียงจากที่ตรงแท็กมากที่สุด` : 'ไม่พบภาพ ลองปิดบางแท็กดู');
@@ -96,7 +105,21 @@ async function loadMore(id, want = 40) {
   }
 }
 
-function shown() { return applyCategories(rankPosts(S.posts, active().map(t => t.danbooru)), {show18: S.show18, ai: S.ai}); }
+function shown() { return applyCategories(rankPosts(S.posts, active().map(t => t.danbooru), {weight, verdict: L.verdict}), {show18: S.show18, ai: S.ai}); }
+
+// ---------- read the pose in each result and re-sort by similarity (background)
+let scoring = 0;
+async function kickScore(id) {
+  if (scoring === id) return;
+  scoring = id;
+  const p = S.people[S.sel]; let n = 0;
+  while (id === S.run) {
+    const todo = S.posts.filter(x => !x.poseTried && !(x.rating === 'q' || x.rating === 'e'));
+    if (!todo.length) break;
+    await scorePosts(todo.slice(0, 10), p, () => id === S.run, () => { if (++n % 10 === 0) renderGrid(); });
+  }
+  if (scoring === id) { scoring = 0; if (id === S.run) renderGrid(); }
+}
 
 function renderGrid() {
   const list = shown();
@@ -104,9 +127,12 @@ function renderGrid() {
   $('grid').innerHTML = list.map(p => {
     const badge = p.blur ? '<span class="badge x">18+</span>' : p.isAI ? '<span class="badge">AI</span>' : '';
     const meta = `<span class="meta"><span>${esc(p.artist)}</span>${p.isAI && p.blur ? '<span>AI</span>' : ''}</span>`;
-    return p.blur
-      ? `<a class="tile" href="${esc(p.postUrl)}" target="_blank" rel="noopener" aria-label="ภาพ 18+ เปิดที่เว็บต้นทาง"><span class="pic blur"><img src="${esc(p.thumb)}" alt="" loading="lazy">${badge}<span class="note">แตะเพื่อดูที่เว็บต้นทาง</span></span>${meta}</a>`
-      : `<button class="tile" data-id="${esc(p.id)}"><span class="pic"><img src="${esc(p.thumb)}" alt="ภาพโดย ${esc(p.artist)}" loading="lazy">${badge}</span>${meta}</button>`;
+    const sim = p.poseRead ? `<span>ท่าเหมือน ${p.poseScore}%</span>` : '';
+    if (p.blur) return `<a class="tile" href="${esc(p.postUrl)}" target="_blank" rel="noopener" aria-label="ภาพ 18+ เปิดที่เว็บต้นทาง"><span class="pic blur"><img src="${esc(p.thumb)}" alt="" loading="lazy">${badge}<span class="note">แตะเพื่อดูที่เว็บต้นทาง</span></span>${meta}</a>`;
+    const v = L.verdict[p.id];
+    return `<div class="tile" data-id="${esc(p.id)}"><button class="open" aria-label="ขยายภาพโดย ${esc(p.artist)}"><span class="pic"><img src="${esc(p.thumb)}" alt="" loading="lazy">${badge}</span></button>` +
+      `<span class="meta"><span>${esc(p.artist)}</span>${sim}</span>` +
+      `<span class="fb"><button data-fb="1" aria-pressed="${v === true}">ตรง</button><button data-fb="0" aria-pressed="false">ไม่ตรง</button></span></div>`;
   }).join('');
 }
 
@@ -164,7 +190,7 @@ $('grid').addEventListener('error', e => {
   if (p && p.small && p.small !== p.thumb && !im.dataset.retried) { im.dataset.retried = '1'; im.src = p.small; return; }
   im.hidden = true;
   im.insertAdjacentHTML('afterend', '<span class="fail">โหลดภาพไม่ได้ แตะเพื่อดูที่เว็บต้นทาง</span>');
-  const t = im.closest('.tile'); if (t && t.tagName === 'BUTTON') t.dataset.fail = '1';
+  const t = im.closest('div.tile'); if (t) t.dataset.fail = '1';
 }, true);
 
 // ---------- events
@@ -180,7 +206,18 @@ $('ai').addEventListener('click', e => {
   S.ai = b.dataset.v; for (const x of $('ai').children) x.setAttribute('aria-pressed', x === b);
   if (S.tags.length) search();
 });
-$('grid').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); const p = b && S.posts.find(x => x.id === b.dataset.id); if (!p) return; if (b.dataset.fail) window.open(p.postUrl, '_blank', 'noopener'); else openView(p); });
+$('grid').addEventListener('click', e => {
+  const tile = e.target.closest('div.tile'); const p = tile && S.posts.find(x => x.id === tile.dataset.id); if (!p) return;
+  const fb = e.target.closest('[data-fb]');
+  if (fb) {
+    L = recordFeedback(L, {posture: postureKey(), tags: active().map(t => t.danbooru).filter(t => p.tags.includes(t)), good: fb.dataset.fb === '1', post: p});
+    saveL(); renderGrid();
+    status(fb.dataset.fb === '1' ? 'จำไว้แล้ว ภาพแบบนี้จะขึ้นก่อนในครั้งหน้า' : 'ซ่อนภาพนี้แล้ว และจะลดแท็กที่ทำให้ได้ภาพนี้');
+    return;
+  }
+  if (!e.target.closest('.open')) return;
+  if (tile.dataset.fail) window.open(p.postUrl, '_blank', 'noopener'); else openView(p);
+});
 $('more').addEventListener('click', e => { if (e.target.id === 'retry') loadMore(S.run); });
 $('vclose').addEventListener('click', closeView);
 $('view').addEventListener('click', e => { if (e.target.id === 'view') closeView(); });

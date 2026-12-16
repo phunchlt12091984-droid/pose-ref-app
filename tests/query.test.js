@@ -21,3 +21,8 @@ test('AI only pairs each tag with ai-generated', () => {
 test('18+ off adds the free rating metatag', () => {
   assert.deepEqual(buildQueries(T.slice(2), {show18: false}), ['sitting rating:g,s']);
 });
+
+test('learned weights reorder queries', () => {
+  const t = [{danbooru: 'straight-on', kind: 'angle'}, {danbooru: 'standing', kind: 'posture'}, {danbooru: 'arm_behind_head', kind: 'arms'}];
+  assert.equal(buildQueries(t, {weight: x => (x === 'straight-on' ? 0.5 : 1)})[0], 'standing arm_behind_head');
+});
