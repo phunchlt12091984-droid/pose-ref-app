@@ -1,5 +1,5 @@
 // Tag chips -> Danbooru query strings (anonymous limit: 2 tags; rating: is free).
-const W = {angle: 3, pose: 2, frame: 1};
+const W = {angle: 3, posture: 2.5, arms: 2, pose: 2, frame: 1};
 
 export function buildQueries(tags, {ai = 'include', show18 = true} = {}) {
   const t = [...tags].sort((a, b) => (W[b.kind] || 0) - (W[a.kind] || 0)).map(x => x.danbooru);

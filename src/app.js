@@ -1,5 +1,5 @@
 import {getDetector, detectAll} from './pose.js';
-import {nearestPose} from './library.js';
+import {poseTags} from './posetags.js';
 import {toTags} from './tags.js';
 import {buildQueries} from './query.js';
 import {searchDanbooru, SourceError} from './sources/danbooru.js';
@@ -43,7 +43,7 @@ function renderPeople() {
 
 function selectPerson(i) {
   S.sel = i; const p = S.people[i];
-  S.tags = toTags(p.ang, nearestPose(p.kp)).map(t => ({...t, on: true}));
+  S.tags = toTags(p.ang, poseTags(p.kp)).map(t => ({...t, on: true}));
   drawPhoto(); renderPeople(); renderChips(); search();
 }
 
@@ -105,8 +105,8 @@ function renderGrid() {
     const badge = p.blur ? '<span class="badge x">18+</span>' : p.isAI ? '<span class="badge">AI</span>' : '';
     const meta = `<span class="meta"><span>${esc(p.artist)}</span>${p.isAI && p.blur ? '<span>AI</span>' : ''}</span>`;
     return p.blur
-      ? `<a class="tile" href="${esc(p.postUrl)}" target="_blank" rel="noopener" aria-label="ภาพ 18+ เปิดที่เว็บต้นทาง"><span class="pic blur"><img src="${esc(p.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">${badge}<span class="note">แตะเพื่อดูที่เว็บต้นทาง</span></span>${meta}</a>`
-      : `<button class="tile" data-id="${esc(p.id)}"><span class="pic"><img src="${esc(p.thumb)}" alt="ภาพโดย ${esc(p.artist)}" loading="lazy" referrerpolicy="no-referrer">${badge}</span>${meta}</button>`;
+      ? `<a class="tile" href="${esc(p.postUrl)}" target="_blank" rel="noopener" aria-label="ภาพ 18+ เปิดที่เว็บต้นทาง"><span class="pic blur"><img src="${esc(p.thumb)}" alt="" loading="lazy">${badge}<span class="note">แตะเพื่อดูที่เว็บต้นทาง</span></span>${meta}</a>`
+      : `<button class="tile" data-id="${esc(p.id)}"><span class="pic"><img src="${esc(p.thumb)}" alt="ภาพโดย ${esc(p.artist)}" loading="lazy">${badge}</span>${meta}</button>`;
   }).join('');
 }
 

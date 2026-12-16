@@ -10,6 +10,10 @@ test('pairs by importance, then single-tag fallbacks', () => {
 test('one tag', () => {
   assert.deepEqual(buildQueries([{danbooru: 'sitting', kind: 'pose'}]), ['sitting']);
 });
+test('angle + posture first, then arms, frame last', () => {
+  const t = [{danbooru: 'straight-on', kind: 'angle'}, {danbooru: 'full_body', kind: 'frame'}, {danbooru: 'standing', kind: 'posture'}, {danbooru: 'arm_behind_head', kind: 'arms'}];
+  assert.deepEqual(buildQueries(t).slice(0, 3), ['straight-on standing', 'straight-on arm_behind_head', 'standing arm_behind_head']);
+});
 test('no tags', () => assert.deepEqual(buildQueries([]), []));
 test('AI only pairs each tag with ai-generated', () => {
   assert.deepEqual(buildQueries(T, {ai: 'only'}), ['ai-generated from_below', 'ai-generated sitting', 'ai-generated full_body']);
