@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ค้นท่าอ้างอิง</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 120 160%22%3E%3Ccircle cx=%2260%22 cy=%2225%22 r=%2216%22 fill=%22%23FF9A76%22/%3E%3Cpath d=%22M60 40V90M60 52L36 74M60 52L84 70M60 90H95V145M60 90L85 100L78 148%22 stroke=%22%23FF9A76%22 stroke-width=%2214%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
+<style>
+:root{--bg:#14151A;--sf:#1E2027;--ln:#343743;--ink:#F2F2F4;--mut:#A3A6B0;--ac:#FF9A76;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'IBM Plex Sans Thai',system-ui,sans-serif}
+main{max-width:1240px;margin:0 auto;padding:20px 16px 40px;display:flex;flex-direction:column;gap:14px}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+h1{margin:0;font-size:24px}
+small,.mut{color:var(--mut);font-size:13px}
+button,a.btn{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,label:focus-within{outline:2px solid var(--ac);outline-offset:2px}
+.bar{display:flex;align-items:center;gap:12px;padding:8px 14px 8px 8px;border-radius:30px;background:var(--sf);border:1px solid var(--ln);min-height:60px;cursor:pointer}
+.bar input{position:absolute;opacity:0;width:1px;height:1px}
+.bar .th{width:44px;height:44px;border-radius:22px;background:#3A3D4A;overflow:hidden;flex:none;display:grid;place-items:center}
+.bar .th img{width:100%;height:100%;object-fit:cover}
+.bar .t{flex:1}
+.bar .go{color:var(--ac);font-weight:600;font-size:14px}
+body.drag .bar{border-color:var(--ac)}
+#photo{width:100%;max-height:240px;object-fit:contain;border-radius:16px;background:#2A2C35;display:block}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{padding:6px 14px;border-radius:18px;min-height:36px;border:1px solid var(--ln);background:transparent;color:var(--mut);font-size:14px}
+.chip[aria-pressed=true]{background:var(--ac);border-color:var(--ac);color:#14151A;font-weight:600}
+.chip i{display:inline-block;width:12px;height:12px;border-radius:6px;margin-right:6px;vertical-align:middle;box-shadow:0 0 0 2px #14151A}
+.chip[aria-pressed=true] .mut{color:#14151A;opacity:.7}
+.seg{display:inline-flex;border:1px solid var(--ln);border-radius:18px;overflow:hidden}
+.seg button{border:0;background:transparent;color:var(--mut);padding:6px 12px;min-height:36px;font-size:14px}
+.seg button[aria-pressed=true]{background:#3A3D4A;color:var(--ink);font-weight:600}
+.lbl{font-size:13px;color:var(--mut);margin-right:2px}
+.st{font-size:14px;color:var(--mut);min-height:21px}
+.st.err{color:#FFB4A0}
+#grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(min-width:640px){#grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}}
+.tile{display:flex;flex-direction:column;gap:6px;text-decoration:none;color:inherit;border:0;background:none;padding:0;text-align:left}
+.pic{position:relative;aspect-ratio:3/4;border-radius:14px;overflow:hidden;background:var(--sf)}
+.pic img{width:100%;height:100%;object-fit:cover;display:block}
+.blur img{filter:blur(18px);transform:scale(1.15)}
+.badge{position:absolute;top:8px;left:8px;padding:2px 8px;border-radius:10px;background:rgba(20,21,26,.85);font-size:12px;font-weight:600}
+.badge.x{background:#C2410C;color:#fff}
+.blur .note{position:absolute;inset:auto 8px 8px;font-size:12px;text-align:center;background:rgba(20,21,26,.8);border-radius:10px;padding:4px}
+.meta{display:flex;justify-content:space-between;gap:6px;font-size:12px;color:var(--mut)}
+.meta span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#more{display:flex;justify-content:center;padding:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:14px;border:1px solid var(--ln);background:var(--sf);text-decoration:none}
+.btn.pri{background:var(--ac);border-color:var(--ac);color:#14151A;font-weight:700}
+#view{position:fixed;inset:0;background:rgba(10,10,14,.92);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;z-index:9}
+#view.on{display:flex}
+#view img{max-width:100%;max-height:75vh;border-radius:12px}
+#view .row{justify-content:center}
+.empty{grid-column:1/-1;text-align:center;color:var(--mut);padding:40px 0}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>ค้นท่าอ้างอิง</h1><small>ภาพจาก Danbooru</small></header>
+  <label class="bar" id="bar">
+    <input type="file" id="file" accept="image/*">
+    <span class="th" id="th"><svg width="30" height="40" viewBox="0 0 120 160" aria-hidden="true"><circle cx="60" cy="25" r="12" fill="none" stroke="#F2F2F4" stroke-width="8"/><path d="M60 37 L60 90 M60 50 L38 72 M60 50 L82 70 M60 90 L95 92 L95 140 M60 90 L88 98 L80 145" fill="none" stroke="#F2F2F4" stroke-width="8" stroke-linecap="round"/></svg></span>
+    <span class="t" id="bart">อัพโหลดรูปคน (เดี่ยวหรือหมู่) หรือลากรูปมาวาง</span>
+    <span class="go" id="barg">เลือกรูป</span>
+  </label>
+  <div class="st" id="st" role="status">กำลังเตรียมตัวจับท่า…</div>
+  <canvas id="photo" hidden></canvas>
+  <div class="row" id="people" hidden></div>
+  <div class="row" id="chips"></div>
+  <div class="row">
+    <span class="lbl">หมวด:</span>
+    <button class="chip" id="n18" aria-pressed="true">รวมภาพ 18+ (เบลอ)</button>
+    <span class="seg" id="ai" role="group" aria-label="ภาพ AI">
+      <button data-v="include" aria-pressed="true">รวม AI</button><button data-v="exclude" aria-pressed="false">ไม่เอา AI</button><button data-v="only" aria-pressed="false">เฉพาะ AI</button>
+    </span>
+  </div>
+  <div id="grid"></div>
+  <div id="more"></div>
+</main>
+<div id="view" role="dialog" aria-modal="true" aria-label="ภาพขยาย">
+  <img id="vimg" alt="">
+  <div class="mut" id="vmeta"></div>
+  <div class="row"><a class="btn pri" id="vlink" target="_blank" rel="noopener">ดูโพสต์ต้นทาง</a><button class="btn" id="vclose">ปิด</button></div>
+</div>
+<script type="module" src="./src/app.js"></script>
+</body>
+</html>

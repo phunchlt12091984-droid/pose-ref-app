@@ -9,7 +9,8 @@ const ok = body => async () => ({ok: true, status: 200, json: async () => body})
 test('normalizes a real post', () => {
   const p = normalize(raw[0]);
   assert.equal(p.id, 'danbooru:' + raw[0].id);
-  assert.equal(p.thumb, raw[0].preview_file_url);
+  assert.match(p.thumb, /cdn\.donmai\.us\/360x360\//);
+  assert.match(p.large, /cdn\.donmai\.us\/720x720\//);
   assert.equal(p.postUrl, 'https://danbooru.donmai.us/posts/' + raw[0].id);
   assert.equal(p.rating, raw[0].rating);
   assert.equal(p.md5, raw[0].md5);

@@ -1,0 +1,176 @@
+import {getDetector, detectAll} from './pose.js';
+import {nearestPose} from './library.js';
+import {toTags} from './tags.js';
+import {buildQueries} from './query.js';
+import {searchDanbooru, SourceError} from './sources/danbooru.js';
+import {rankPosts, applyCategories} from './results.js';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const COL = ['#FF9A76', '#7FB2FF', '#9BE0A6', '#F2DDA2', '#E2B9F2', '#A9DDE0'];
+const BONES = [['ls', 'rs'], ['lh', 'rh'], ['ls', 'lh'], ['rs', 'rh'], ['ls', 'le'], ['le', 'lw'], ['rs', 're'], ['re', 'rw'], ['lh', 'lk'], ['lk', 'la'], ['rh', 'rk'], ['rk', 'ra']];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const S = {img: null, people: [], sel: 0, tags: [], show18: true, ai: 'include', run: 0, posts: [], cur: null, busyRun: 0, err: null, done: false};
+
+function status(text, err = false) { const s = $('st'); s.textContent = text; s.className = 'st' + (err ? ' err' : ''); }
+
+// ---------- photo + people
+function drawPhoto() {
+  const c = $('photo'), img = S.img, m = 900, s = Math.min(1, m / Math.max(img.naturalWidth, img.naturalHeight));
+  c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height);
+  S.people.forEach(({kp: k}, i) => {
+    const on = i === S.sel, lw = Math.max(3, c.width / 160) * (on ? 1.4 : .8);
+    g.globalAlpha = on ? 1 : .55; g.strokeStyle = COL[i % 6]; g.lineWidth = lw; g.lineCap = 'round';
+    for (const [a, b] of BONES) if (k[a] && k[b]) { g.beginPath(); g.moveTo(k[a][0] * s, k[a][1] * s); g.lineTo(k[b][0] * s, k[b][1] * s); g.stroke(); }
+    if (S.people.length > 1 && k.nose) {
+      const r = Math.max(12, c.width / 45), x = k.nose[0] * s, y = k.nose[1] * s - r * 2.2;
+      g.globalAlpha = 1; g.fillStyle = COL[i % 6]; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+      g.fillStyle = '#14151A'; g.font = `700 ${r * 1.2}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(i + 1, x, y);
+    }
+    g.globalAlpha = 1;
+  });
+  c.hidden = S.people.length < 2;
+}
+
+function renderPeople() {
+  const box = $('people');
+  box.hidden = S.people.length < 2;
+  box.innerHTML = S.people.length < 2 ? '' : '<span class="lbl">ค้นจาก:</span>' + S.people.map((_, i) =>
+    `<button class="chip" data-p="${i}" aria-pressed="${i === S.sel}"><i style="background:${COL[i % 6]}"></i>คนที่ ${i + 1}</button>`).join('');
+}
+
+function selectPerson(i) {
+  S.sel = i; const p = S.people[i];
+  S.tags = toTags(p.ang, nearestPose(p.kp)).map(t => ({...t, on: true}));
+  drawPhoto(); renderPeople(); renderChips(); search();
+}
+
+function renderChips() {
+  $('chips').innerHTML = S.tags.map((t, i) =>
+    `<button class="chip" data-t="${i}" aria-pressed="${t.on}">${esc(t.th)} <span class="mut">(${esc(t.danbooru)})</span></button>`).join('');
+}
+
+// ---------- search
+function active() { return S.tags.filter(t => t.on); }
+
+async function search() {
+  const id = ++S.run;
+  S.posts = []; S.done = false; S.err = null;
+  const qs = buildQueries(active(), {ai: S.ai, show18: S.show18});
+  S.cur = {qs, i: 0, page: 1, full: new Set()};
+  renderGrid();
+  if (!qs.length) { status('เปิดแท็กอย่างน้อย 1 อัน เพื่อค้นหา'); return; }
+  await loadMore(id, 40);
+}
+
+/** Fetch queries in order (1 request/second) until `want` new posts arrived or everything is used up. */
+async function loadMore(id, want = 40) {
+  if (S.busyRun === id || S.done) return;
+  S.busyRun = id; S.err = null; renderMore();
+  const start = S.posts.length;
+  try {
+    while (id === S.run && S.posts.length - start < want) {
+      const c = S.cur;
+      if (c.full.size >= c.qs.length) { S.done = true; break; }
+      if (c.i >= c.qs.length) { c.i = 0; c.page++; }
+      const q = c.qs[c.i];
+      if (c.full.has(q)) { c.i++; continue; }
+      status(`กำลังค้น “${q}” หน้า ${c.page}…`);
+      const got = await searchDanbooru(q, c.page);
+      if (id !== S.run) return;
+      if (got.length < 40) c.full.add(q);
+      S.posts.push(...got); c.i++;
+      renderGrid();
+      await sleep(1000);
+    }
+    if (id === S.run) status(S.posts.length ? `พบ ${shown().length} ภาพ เรียงจากที่ตรงแท็กมากที่สุด` : 'ไม่พบภาพ ลองปิดบางแท็กดู');
+  } catch (e) {
+    if (id !== S.run) return;
+    S.err = e instanceof SourceError && e.status === 429 ? 'Danbooru ขอให้ค้นช้าลง รอสักครู่แล้วกดลองอีกครั้ง' : 'เชื่อมต่อ Danbooru ไม่ได้ ตรวจอินเทอร์เน็ตแล้วกดลองอีกครั้ง';
+    status(S.err, true);
+  } finally {
+    if (S.busyRun === id) { S.busyRun = 0; if (id === S.run) renderMore(); }
+  }
+}
+
+function shown() { return applyCategories(rankPosts(S.posts, active().map(t => t.danbooru)), {show18: S.show18, ai: S.ai}); }
+
+function renderGrid() {
+  const list = shown();
+  if (!list.length) { $('grid').innerHTML = S.busyRun === S.run || !S.img ? '' : '<p class="empty">ยังไม่มีภาพในหมวดนี้</p>'; return; }
+  $('grid').innerHTML = list.map(p => {
+    const badge = p.blur ? '<span class="badge x">18+</span>' : p.isAI ? '<span class="badge">AI</span>' : '';
+    const meta = `<span class="meta"><span>${esc(p.artist)}</span>${p.isAI && p.blur ? '<span>AI</span>' : ''}</span>`;
+    return p.blur
+      ? `<a class="tile" href="${esc(p.postUrl)}" target="_blank" rel="noopener" aria-label="ภาพ 18+ เปิดที่เว็บต้นทาง"><span class="pic blur"><img src="${esc(p.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">${badge}<span class="note">แตะเพื่อดูที่เว็บต้นทาง</span></span>${meta}</a>`
+      : `<button class="tile" data-id="${esc(p.id)}"><span class="pic"><img src="${esc(p.thumb)}" alt="ภาพโดย ${esc(p.artist)}" loading="lazy" referrerpolicy="no-referrer">${badge}</span>${meta}</button>`;
+  }).join('');
+}
+
+function renderMore() {
+  const m = $('more');
+  if (S.err) m.innerHTML = '<button class="btn pri" id="retry">ลองอีกครั้ง</button>';
+  else if (S.busyRun === S.run) m.innerHTML = '<span class="mut">กำลังโหลด…</span>';
+  else if (S.done || !S.cur) m.innerHTML = S.posts.length ? '<span class="mut">หมดแล้ว</span>' : '';
+  else m.innerHTML = '<span class="mut" id="sentinel">เลื่อนลงเพื่อโหลดเพิ่ม</span>';
+  const s = $('sentinel'); if (s) io.observe(s);
+}
+const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting) && S.cur) loadMore(S.run); }, {rootMargin: '600px'});
+
+// ---------- viewer
+function openView(p) {
+  $('vimg').src = p.large; $('vimg').alt = 'ภาพโดย ' + p.artist;
+  $('vmeta').textContent = p.artist + (p.isAI ? ' · ภาพ AI' : '');
+  $('vlink').href = p.postUrl; $('view').classList.add('on'); $('vclose').focus();
+}
+function closeView() { $('view').classList.remove('on'); $('vimg').removeAttribute('src'); }
+
+// ---------- upload
+function loadImg(file) {
+  return new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('decode')); i.src = URL.createObjectURL(file); });
+}
+async function useFile(file) {
+  if (!file) return;
+  const heic = /hei[cf]/i.test(file.type) || /\.hei[cf]$/i.test(file.name);
+  if (!heic && !file.type.startsWith('image/')) { status('ไฟล์นี้ไม่ใช่รูปภาพ', true); return; }
+  let img;
+  try { img = await loadImg(file); } catch { status('เปิดรูปนี้ไม่ได้ ลองใช้ไฟล์ JPG หรือ PNG', true); return; }
+  S.run++; S.img = img; S.people = []; S.tags = []; S.posts = []; S.cur = null;
+  $('th').innerHTML = `<img src="${img.src}" alt="">`; $('barg').textContent = 'เปลี่ยนรูป';
+  renderPeople(); renderChips(); renderGrid(); renderMore(); $('photo').hidden = true;
+  status('กำลังจับท่าทางในรูป…');
+  try {
+    const ps = await detectAll(img);
+    if (!ps.length) { $('bart').textContent = 'รูปของคุณ · ไม่พบคน'; status('ไม่พบคนในรูป ลองรูปที่เห็นตัวคนชัดขึ้น', true); return; }
+    S.people = ps; $('bart').textContent = `รูปของคุณ · ${ps.length} คน`;
+    selectPerson(0);
+  } catch (e) {
+    const m = String(e && e.message || e);
+    status(/WebGL|webgl|activeTexture/.test(m) ? 'เบราว์เซอร์นี้ปิด WebGL อยู่ จึงจับท่าไม่ได้ ลองเปิดใน Chrome, Edge หรือ Safari รุ่นใหม่' : 'จับท่าไม่สำเร็จ: ' + m, true);
+  }
+}
+
+// ---------- events
+$('file').addEventListener('change', e => { useFile(e.target.files[0]); e.target.value = ''; });
+addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drag'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drag'); });
+addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('drag'); useFile(e.dataTransfer.files[0]); });
+$('people').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b && +b.dataset.p !== S.sel) selectPerson(+b.dataset.p); });
+$('chips').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; const t = S.tags[+b.dataset.t]; t.on = !t.on; renderChips(); search(); });
+$('n18').addEventListener('click', () => { S.show18 = !S.show18; $('n18').setAttribute('aria-pressed', S.show18); if (S.tags.length) search(); });
+$('ai').addEventListener('click', e => {
+  const b = e.target.closest('[data-v]'); if (!b || b.dataset.v === S.ai) return;
+  S.ai = b.dataset.v; for (const x of $('ai').children) x.setAttribute('aria-pressed', x === b);
+  if (S.tags.length) search();
+});
+$('grid').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); const p = b && S.posts.find(x => x.id === b.dataset.id); if (p) openView(p); });
+$('more').addEventListener('click', e => { if (e.target.id === 'retry') loadMore(S.run); });
+$('vclose').addEventListener('click', closeView);
+$('view').addEventListener('click', e => { if (e.target.id === 'view') closeView(); });
+addEventListener('keydown', e => { if (e.key === 'Escape') closeView(); });
+
+getDetector(t => status(t)).then(() => { if (!S.img) status('พร้อมแล้ว อัพโหลดรูปท่าทางได้เลย'); })
+  .catch(e => status('โหลดตัวจับท่าไม่สำเร็จ: ' + (e && e.message || e), true));
+window.__poseRef = {S, selectPerson}; // for manual testing in the console

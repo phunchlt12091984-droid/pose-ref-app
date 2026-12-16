@@ -9,9 +9,10 @@ export class SourceError extends Error {
 export function normalize(p) {
   if (!p || !p.preview_file_url) return null;
   const tags = (p.tag_string || '').split(' ').filter(Boolean);
+  const v = t => ((p.media_asset && p.media_asset.variants) || []).find(x => x.type === t)?.url;
   return {
-    id: 'danbooru:' + p.id, source: 'danbooru', thumb: p.preview_file_url,
-    large: p.large_file_url || p.preview_file_url,
+    id: 'danbooru:' + p.id, source: 'danbooru', thumb: v('360x360') || p.preview_file_url,
+    large: v('720x720') || p.large_file_url || p.preview_file_url,
     postUrl: 'https://danbooru.donmai.us/posts/' + p.id,
     artist: p.tag_string_artist || 'ไม่ทราบชื่อ', rating: p.rating,
     isAI: tags.includes('ai-generated'), tags, md5: p.md5 || String(p.id),
